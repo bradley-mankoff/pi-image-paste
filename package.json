@@ -1,6 +1,6 @@
 {
   "name": "pi-image-paste",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pi extension that turns pasted image paths into first-class image attachments with automatic optimization.",
   "keywords": [
     "image-attachments",
@@ -10,11 +10,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tuanhung303/pi-image-paste.git"
+    "url": "git+https://github.com/bradley-mankoff/pi-image-paste.git"
   },
-  "homepage": "https://github.com/tuanhung303/pi-image-paste#readme",
+  "homepage": "https://github.com/bradley-mankoff/pi-image-paste#readme",
   "bugs": {
-    "url": "https://github.com/tuanhung303/pi-image-paste/issues"
+    "url": "https://github.com/bradley-mankoff/pi-image-paste/issues"
   },
   "files": [
     "dist",

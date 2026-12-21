@@ -1,32 +1,29 @@
-import { spawnSync as e } from "node:child_process";
-import { existsSync as t, readFileSync as n, statSync as r, unlinkSync as i } from "node:fs";
-import { Box as a, Container as o, Image as s, Spacer as c, Text as l, getCellDimensions as u, getImageDimensions as d, truncateToWidth as f, visibleWidth as p } from "@earendil-works/pi-tui";
+import { Box as e, Container as t, Image as n, Spacer as r, Text as i, getCellDimensions as a, getImageDimensions as o, truncateToWidth as s, visibleWidth as c } from "@earendil-works/pi-tui";
+import { spawnSync as l } from "node:child_process";
+import { existsSync as u, readFileSync as d, statSync as f, unlinkSync as p } from "node:fs";
 import { homedir as m, tmpdir as h } from "node:os";
 import { isAbsolute as g, join as ee, resolve as _ } from "node:path";
 import { platform as v } from "node:process";
 import { randomUUID as te } from "node:crypto";
 import { CustomEditor as ne } from "@earendil-works/pi-coding-agent";
-//#region src/store/types.ts
-var y = 64 * 1024 * 1024, re = "image-paste";
-//#endregion
-//#region src/mime.ts
+// src/store/types.ts
+var y = 67108864, re = "image-paste";
+// src/mime.ts
 function b(e) {
 	if (e.length >= 8 && e[0] === 137 && e[1] === 80 && e[2] === 78 && e[3] === 71 && e[4] === 13 && e[5] === 10 && e[6] === 26 && e[7] === 10) return "image/png";
 	if (e.length >= 3 && e[0] === 255 && e[1] === 216 && e[2] === 255) return "image/jpeg";
 	if (e.length >= 6 && e[0] === 71 && e[1] === 73 && e[2] === 70 && e[3] === 56 && (e[4] === 55 || e[4] === 57) && e[5] === 97) return "image/gif";
 	if (e.length >= 12 && e[0] === 82 && e[1] === 73 && e[2] === 70 && e[3] === 70 && e[8] === 87 && e[9] === 69 && e[10] === 66 && e[11] === 80) return "image/webp";
 }
-//#endregion
-//#region src/ingest/path-parser.ts
+// src/ingest/path-parser.ts
 var x = /^([a-zA-Z]):[\\/](.*)$/;
-function ie(e) {
-	return x.test(e);
-}
 function S(e) {
 	return e.startsWith("\\\\") && e.length > 2;
 }
 function C(e) {
-	return ie(e) || S(e);
+	return function(e) {
+		return x.test(e);
+	}(e) || S(e);
 }
 function w(e) {
 	return e.startsWith("/") || e.startsWith("~/") || e === "~" || e.startsWith("./") || e.startsWith("../") || C(e);
@@ -35,19 +32,19 @@ function T(e, t) {
 	return !!(t + 2 < e.length && /[a-zA-Z]/.test(e[t]) && e[t + 1] === ":" && (e[t + 2] === "\\" || e[t + 2] === "/") || t + 1 < e.length && e[t] === "\\" && e[t + 1] === "\\");
 }
 var E;
-function ae() {
+function ie() {
 	if (E !== void 0) return E;
-	if (v !== "linux") return E = !1, E;
-	if (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) return E = !0, E;
+	if (v !== "linux") return E = !1;
+	if (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) return E = !0;
 	try {
-		let e = n("/proc/version", "utf8");
+		let e = d("/proc/version", "utf8");
 		E = /microsoft|wsl/i.test(e);
 	} catch {
 		E = !1;
 	}
 	return E;
 }
-function oe(e) {
+function ae(e) {
 	let t = x.exec(e);
 	if (t) {
 		let e = t[1].toLowerCase(), n = t[2].replace(/\\/g, "/");
@@ -55,8 +52,8 @@ function oe(e) {
 	}
 	return S(e) ? e.replace(/\\/g, "/") : e;
 }
-function se(e, t) {
-	return e === "~" ? m() : e.startsWith("~/") ? _(m(), e.slice(2)) : C(e) ? v === "win32" ? e : ae() ? oe(e) : e : g(e) ? e : _(t, e);
+function oe(e, t) {
+	return e === "~" ? m() : e.startsWith("~/") ? _(m(), e.slice(2)) : C(e) ? v === "win32" ? e : ie() ? ae(e) : e : g(e) ? e : _(t, e);
 }
 function D(e) {
 	let t = "";
@@ -66,7 +63,7 @@ function D(e) {
 	}
 	return t;
 }
-function ce(e) {
+function se(e) {
 	let t = [], n = 0;
 	for (; n < e.length;) {
 		let r = e[n];
@@ -81,15 +78,14 @@ function ce(e) {
 			let o = T(e, n), s = "", c = !1;
 			for (; n < e.length;) {
 				let t = e[n];
-				if (!o && t === "\\" && a === "\"" && n + 1 < e.length) {
-					s += e[n + 1], n += 2;
-					continue;
+				if (!o && t === "\\" && a === "\"" && n + 1 < e.length) s += e[n + 1], n += 2;
+				else {
+					if (t === a) {
+						n++, c = !0;
+						break;
+					}
+					s += t, n++;
 				}
-				if (t === a) {
-					n++, c = !0;
-					break;
-				}
-				s += t, n++;
 			}
 			c && w(s) && t.push({
 				raw: e.slice(i, n),
@@ -104,11 +100,7 @@ function ce(e) {
 		for (; n < e.length;) {
 			let t = e[n];
 			if (/\s/.test(t)) break;
-			if (!a && t === "\\" && n + 1 < e.length) {
-				o += t + e[n + 1], n += 2;
-				continue;
-			}
-			o += t, n++;
+			!a && t === "\\" && n + 1 < e.length ? (o += t + e[n + 1], n += 2) : (o += t, n++);
 		}
 		let s = a ? o : D(o);
 		w(s) && t.push({
@@ -121,58 +113,56 @@ function ce(e) {
 	}
 	return t;
 }
-//#endregion
-//#region src/ingest/loader.ts
+// src/ingest/loader.ts
 function O(e, t) {
-	return d(e, t) ?? void 0;
+	return o(e, t) ?? void 0;
 }
-function le(e, i, a = y) {
-	let o = se(e, i);
+function ce(e, t, n = y) {
+	let r = oe(e, t);
 	try {
-		if (!t(o)) return {
+		if (!u(r)) return {
 			ok: !1,
 			reason: "missing",
-			path: o
+			path: r
 		};
-		let e = r(o);
+		let e = f(r);
 		if (!e.isFile()) return {
 			ok: !1,
 			reason: "not-file",
-			path: o
+			path: r
 		};
-		if (e.size > a) return {
+		if (e.size > n) return {
 			ok: !1,
 			reason: "too-large",
-			path: o
+			path: r
 		};
-		let i = n(o), s = b(i);
-		if (!s) return {
+		let t = d(r), i = b(t);
+		if (!i) return {
 			ok: !1,
 			reason: "unsupported",
-			path: o
+			path: r
 		};
-		let c = i.toString("base64");
+		let a = t.toString("base64");
 		return {
 			ok: !0,
 			image: {
-				originalPath: o,
-				mimeType: s,
-				data: c,
-				dimensions: O(c, s)
+				originalPath: r,
+				mimeType: i,
+				data: a,
+				dimensions: O(a, i)
 			}
 		};
 	} catch {
 		return {
 			ok: !1,
 			reason: "read-error",
-			path: o
+			path: r
 		};
 	}
 }
-//#endregion
-//#region src/clipboard/linux.ts
-function ue(t) {
-	for (let n of [{
+// src/clipboard/linux.ts
+function le(e) {
+	for (let t of [{
 		cmd: "wl-paste",
 		args: ["--type", "image/png"]
 	}, {
@@ -185,27 +175,27 @@ function ue(t) {
 			"-o"
 		]
 	}]) {
-		let r = e(n.cmd, n.args, {
+		let n = l(t.cmd, t.args, {
 			timeout: 3e3,
 			encoding: "buffer",
-			maxBuffer: 64 * 1024 * 1024
+			maxBuffer: 67108864
 		});
-		if (r.error || r.status !== 0 || !r.stdout || r.stdout.length === 0) continue;
-		let i = r.stdout;
-		if (i.length > t) return {
+		if (n.error || n.status !== 0 || !n.stdout || n.stdout.length === 0) continue;
+		let r = n.stdout;
+		if (r.length > e) return {
 			ok: !1,
 			reason: "too-large"
 		};
-		let a = b(i);
-		if (!a) continue;
-		let o = i.toString("base64");
+		let i = b(r);
+		if (!i) continue;
+		let a = r.toString("base64");
 		return {
 			ok: !0,
 			image: {
 				originalPath: "clipboard.png",
-				mimeType: a,
-				data: o,
-				dimensions: O(o, a)
+				mimeType: i,
+				data: a,
+				dimensions: O(a, i)
 			}
 		};
 	}
@@ -214,23 +204,22 @@ function ue(t) {
 		reason: "unsupported-platform"
 	};
 }
-//#endregion
-//#region src/clipboard/macos.ts
-function de(t) {
-	for (let r of [{
+// src/clipboard/macos.ts
+function ue(e) {
+	for (let t of [{
 		appleScriptClass: "PNGf",
 		extension: "png"
 	}, {
 		appleScriptClass: "JPEG",
 		extension: "jpg"
 	}]) {
-		let a = ee(h(), `image-paste-clipboard-${te()}.${r.extension}`);
+		let n = ee(h(), `image-paste-clipboard-${te()}.${t.extension}`);
 		try {
-			if (e("osascript", [
+			if (l("osascript", [
 				"-e",
-				`set imageData to the clipboard as «class ${r.appleScriptClass}»`,
+				`set imageData to the clipboard as «class ${t.appleScriptClass}»`,
 				"-e",
-				`set outputFile to open for access POSIX file ${JSON.stringify(a)} with write permission`,
+				`set outputFile to open for access POSIX file ${JSON.stringify(n)} with write permission`,
 				"-e",
 				"set eof of outputFile to 0",
 				"-e",
@@ -241,22 +230,22 @@ function de(t) {
 				timeout: 3e3,
 				stdio: "ignore"
 			}).status !== 0) continue;
-			let i = n(a);
-			if (i.length === 0) continue;
-			if (i.length > t) return {
+			let r = d(n);
+			if (r.length === 0) continue;
+			if (r.length > e) return {
 				ok: !1,
 				reason: "too-large"
 			};
-			let o = b(i);
-			if (!o) continue;
-			let s = i.toString("base64");
+			let i = b(r);
+			if (!i) continue;
+			let a = r.toString("base64");
 			return {
 				ok: !0,
 				image: {
-					originalPath: `clipboard.${r.extension}`,
-					mimeType: o,
-					data: s,
-					dimensions: O(s, o)
+					originalPath: `clipboard.${t.extension}`,
+					mimeType: i,
+					data: a,
+					dimensions: O(a, i)
 				}
 			};
 		} catch {
@@ -266,7 +255,7 @@ function de(t) {
 			};
 		} finally {
 			try {
-				i(a);
+				p(n);
 			} catch {}
 		}
 	}
@@ -275,12 +264,11 @@ function de(t) {
 		reason: "empty"
 	};
 }
-//#endregion
-//#region src/clipboard/windows.ts
-function fe() {
+// src/clipboard/windows.ts
+function de() {
 	if (process.platform === "win32") {
 		try {
-			if (e("pwsh", ["-Command", "exit 0"], { timeout: 1e3 }).status === 0) return "pwsh";
+			if (l("pwsh", ["-Command", "exit 0"], { timeout: 1e3 }).status === 0) return "pwsh";
 		} catch {}
 		return "powershell.exe";
 	}
@@ -288,75 +276,58 @@ function fe() {
 		"/mnt/c/Program Files/PowerShell/7/pwsh.exe",
 		"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
 		"/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0/powershell.exe"
-	]) if (t(e)) return e;
+	]) if (u(e)) return e;
 	return "powershell.exe";
 }
-function pe() {
-	try {
-		return /microsoft|wsl/i.test(n("/proc/version", "utf8"));
-	} catch {
-		return !1;
-	}
-}
-function k(t) {
-	let n = fe();
-	if (!n) return {
+function k(e) {
+	let t = de();
+	if (!t) return {
 		ok: !1,
 		reason: "unsupported-platform"
 	};
-	let r = [
-		"$ErrorActionPreference = 'Stop'",
-		"Add-Type -AssemblyName System.Windows.Forms | Out-Null",
-		"Add-Type -AssemblyName System.Drawing | Out-Null",
-		"$img = [System.Windows.Forms.Clipboard]::GetImage()",
-		"if ($img -eq $null) { exit 2 }",
-		"$ms = New-Object System.IO.MemoryStream",
-		"$img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)",
-		"[Console]::Out.Write([Convert]::ToBase64String($ms.ToArray()))"
-	].join("; ");
 	try {
-		let i = e(n, [
+		let n = l(t, [
 			"-NoProfile",
 			"-NonInteractive",
 			"-STA",
 			"-Command",
-			r
+			"$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms | Out-Null; Add-Type -AssemblyName System.Drawing | Out-Null; $img = [System.Windows.Forms.Clipboard]::GetImage(); if ($img -eq $null) { exit 2 }; $ms = New-Object System.IO.MemoryStream; $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); [Console]::Out.Write([Convert]::ToBase64String($ms.ToArray()))"
 		], {
 			timeout: 5e3,
 			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024
+			maxBuffer: 67108864
 		});
-		if (i.status === 2) return {
+		if (n.status === 2) return {
 			ok: !1,
 			reason: "empty"
 		};
-		if (i.status !== 0) return {
+		if (n.status !== 0) return {
 			ok: !1,
 			reason: "read-error",
-			detail: (i.stderr || "").trim() || `PowerShell exited with code ${i.status}`
+			detail: (n.stderr || "").trim() || `PowerShell exited with code ${n.status}`
 		};
-		let a = (i.stdout || "").trim();
-		if (!a) return {
+		let r = (n.stdout || "").trim();
+		if (!r) return {
 			ok: !1,
 			reason: "empty"
 		};
-		let o = Buffer.from(a, "base64");
-		if (o.length === 0) return {
+		let i = Buffer.from(r, "base64");
+		if (i.length === 0) return {
 			ok: !1,
 			reason: "empty"
 		};
-		if (o.length > t) return {
+		if (i.length > e) return {
 			ok: !1,
 			reason: "too-large"
 		};
-		let s = b(o);
-		return s ? {
+		let a = b(i);
+		return a ? {
 			ok: !0,
 			image: {
 				originalPath: "clipboard.png",
-				mimeType: s,
-				data: a,
-				dimensions: O(a, s)
+				mimeType: a,
+				data: r,
+				dimensions: O(r, a)
 			}
 		} : {
 			ok: !1,
@@ -370,18 +341,22 @@ function k(t) {
 		};
 	}
 }
-//#endregion
-//#region src/clipboard/index.ts
+// src/clipboard/index.ts
 function A(e = y) {
-	return process.platform === "darwin" ? de(e) : process.platform === "win32" ? k(e) : process.platform === "linux" ? pe() ? k(e) : ue(e) : {
+	return process.platform === "darwin" ? ue(e) : process.platform === "win32" ? k(e) : process.platform === "linux" ? function() {
+		try {
+			return /microsoft|wsl/i.test(d("/proc/version", "utf8"));
+		} catch {
+			return !1;
+		}
+	}() ? k(e) : le(e) : {
 		ok: !1,
 		reason: "unsupported-platform"
 	};
 }
-//#endregion
-//#region src/optimize/limits.ts
+// src/optimize/limits.ts
 var j = {
-	maxImageBytes: 2 * 1024 * 1024,
+	maxImageBytes: 2097152,
 	maxDimension: 8e3,
 	jpegQualityLadder: [
 		95,
@@ -397,7 +372,7 @@ var j = {
 		3e3,
 		2e3
 	]
-}, me = 8e3, M = {
+}, et = 8e3, M = {
 	submittedPreviewStyle: "raw",
 	includeImagePathsInPrompt: !1,
 	limits: j,
@@ -422,10 +397,9 @@ function N(e = {}) {
 		}
 	};
 }
-//#endregion
-//#region src/optimize/napi-image.ts
+// src/optimize/napi-image.ts
 var P;
-async function he() {
+async function tt() {
 	if (P !== void 0) return P;
 	try {
 		P = await import("@napi-rs/image");
@@ -434,8 +408,7 @@ async function he() {
 	}
 	return P;
 }
-//#endregion
-//#region src/optimize/index.ts
+// src/optimize/index.ts
 async function F(e, t, n = j) {
 	let r = e.length, i = () => ({
 		data: e.toString("base64"),
@@ -445,8 +418,8 @@ async function F(e, t, n = j) {
 		actions: [],
 		changed: !1
 	});
-	if (r <= n.maxImageBytes && r <= 256 * 1024) return i();
-	let a = await he();
+	if (r <= n.maxImageBytes && r <= 262144) return i();
+	let a = await tt();
 	if (!a) return i();
 	try {
 		let t = new a.Transformer(e), o = t.metadataSync(), s = o.width ?? 0, c = o.height ?? 0;
@@ -537,11 +510,10 @@ async function F(e, t, n = j) {
 	}
 }
 function I(e) {
-	return e >= 1024 * 1024 ? `${(e / 1024 / 1024).toFixed(2)}MB` : e >= 1024 ? `${(e / 1024).toFixed(0)}KB` : `${e}B`;
+	return e >= 1048576 ? `${(e / 1024 / 1024).toFixed(2)}MB` : e >= 1024 ? `${(e / 1024).toFixed(0)}KB` : `${e}B`;
 }
-//#endregion
-//#region src/ingest/extend-token.ts
-function ge(e, t, n) {
+// src/ingest/extend-token.ts
+function nt(e, t, n) {
 	let r = t.value, i = t.end, a = n(r);
 	if (a.ok || a.reason === "too-large" || !t.bare) return {
 		value: r,
@@ -576,19 +548,18 @@ function ge(e, t, n) {
 		result: a
 	};
 }
-//#endregion
-//#region src/ingest/index.ts
+// src/ingest/index.ts
 function L(e, t) {
-	let n = ce(e);
+	let n = se(e);
 	if (n.length === 0) return {
 		text: e,
 		replaced: 0,
 		accepted: []
 	};
-	let r = "", i = 0, a = 0, o = [], s = t.loadImage ?? le;
+	let r = "", i = 0, a = 0, o = [], s = t.loadImage ?? ce;
 	for (let c of n) {
 		if (c.start < i) continue;
-		let n = ge(e, c, (e) => s(e, t.cwd));
+		let n = nt(e, c, (e) => s(e, t.cwd));
 		if (!n.result.ok) {
 			n.result.reason === "too-large" && t.onReject?.(n.result);
 			continue;
@@ -619,21 +590,23 @@ function L(e, t) {
 		accepted: o
 	});
 }
-function R(e, t, n = []) {
+function rt(e, t, n = []) {
 	return [...n, ...e.matchingPlaceholders(t).map((e) => ({
 		type: "image",
 		mimeType: e.mimeType,
 		data: e.data
 	}))];
 }
-function _e(e, t) {
-	return t.length === 0 ? e : `${e}\n\nAttached image paths:\n${t.map((e) => `- ${e.placeholder}: ${e.originalPath}`).join("\n")}`;
+function R(e, t) {
+	return t.length === 0 ? e : `${e}
+
+Attached image paths:
+${t.map((e) => `- ${e.placeholder}: ${e.originalPath}`).join("\n")}`;
 }
 function z(e, t) {
 	t && e.reason === "too-large" && t(`image-paste: image is too large and was not attached: ${e.path}`);
 }
-//#endregion
-//#region src/editor/segmentation.ts
+// src/editor/segmentation.ts
 var B = /\[#image \d+\]/g, V = /\[paste #(\d+)( (\+\d+ lines|\d+ chars))?\]/g, H = new Intl.Segmenter();
 function U(e, t) {
 	let n = [];
@@ -660,25 +633,20 @@ function W(e, t, n = /* @__PURE__ */ new Set()) {
 	for (let t of H.segment(e)) {
 		for (; a < r.length && r[a].end <= t.index;) a++;
 		let n = r[a];
-		if (n && t.index >= n.start && t.index < n.end) {
-			t.index === n.start && i.push({
-				segment: e.slice(n.start, n.end),
-				index: n.start,
-				input: e
-			});
-			continue;
-		}
-		i.push(t);
+		n && t.index >= n.start && t.index < n.end ? t.index === n.start && i.push({
+			segment: e.slice(n.start, n.end),
+			index: n.start,
+			input: e
+		}) : i.push(t);
 	}
 	return i;
 }
-//#endregion
-//#region src/editor/placeholder.ts
+// src/editor/placeholder.ts
 function G(e, t, n, r) {
 	let i = t[n.line] ?? "";
 	for (let t of i.matchAll(B)) {
 		let i = t[0], a = t.index, o = a + i.length, s = e.get(i);
-		if (!(!s && r !== "hover") && (r === "hover" && n.col >= a && n.col < o || r === "backspace" && n.col > a && n.col <= o || r === "delete" && n.col >= a && n.col < o)) return {
+		if ((s || r === "hover") && (r === "hover" && n.col >= a && n.col < o || r === "backspace" && n.col > a && n.col <= o || r === "delete" && n.col >= a && n.col < o)) return {
 			attachment: s,
 			placeholder: i,
 			line: n.line,
@@ -687,8 +655,7 @@ function G(e, t, n, r) {
 		};
 	}
 }
-//#endregion
-//#region src/editor/paste.ts
+// src/editor/paste.ts
 var K = "\x1B[200~", q = "\x1B[201~", J = class {
 	static PASTE_START = K;
 	static PASTE_END = q;
@@ -789,11 +756,10 @@ var K = "\x1B[200~", q = "\x1B[201~", J = class {
 		t !== this.activePreviewPlaceholder && (this.activePreviewPlaceholder = t, this.options.setCursorPreview(e?.attachment));
 	}
 };
-//#endregion
-//#region src/preview/cursor.ts
-function ve(e, t, n) {
+// src/preview/cursor.ts
+function it(e, t, n) {
 	let r = Math.max(1, t), i = n(`Attached ${e.placeholder} ${e.originalPath}`);
-	return p(i) > r ? f(i, r, "") : i;
+	return c(i) > r ? s(i, r, "") : i;
 }
 var X = class {
 	attachment;
@@ -810,10 +776,10 @@ var X = class {
 		this.image.invalidate();
 	}
 	headerLine(e) {
-		return ve(this.attachment, e, this.theme.title);
+		return it(this.attachment, e, this.theme.title);
 	}
 	createImage(e, t = 60) {
-		return new s(e.data, e.mimeType, { fallbackColor: this.theme.accent }, {
+		return new n(e.data, e.mimeType, { fallbackColor: this.theme.accent }, {
 			maxWidthCells: t,
 			filename: e.placeholder
 		}, e.dimensions);
@@ -821,23 +787,22 @@ var X = class {
 	constrainedImageWidth(e) {
 		let t = Math.max(1, Math.min(60, e - 2)), n = this.attachment.dimensions;
 		if (!n || n.widthPx <= 0 || n.heightPx <= 0) return t;
-		let r = u(), i = Math.floor(14 * r.heightPx * n.widthPx / (n.heightPx * r.widthPx));
+		let r = a(), i = Math.floor(14 * r.heightPx * n.widthPx / (n.heightPx * r.widthPx));
 		return Math.max(1, Math.min(t, i));
 	}
 };
-//#endregion
-//#region src/preview/chat.ts
+// src/preview/chat.ts
 function Z(e, t, n) {
 	let r = Math.max(1, t), i = n(`Attached ${e.placeholder} ${e.originalPath}`);
-	return p(i) > r ? f(i, r, "") : i;
+	return c(i) > r ? s(i, r, "") : i;
 }
-var Q = class {
+var at = class {
 	attachments;
 	theme;
 	options;
 	images;
-	constructor(e, t, n = {}) {
-		this.attachments = e, this.theme = t, this.options = n, this.images = e.map((e) => new s(e.data, e.mimeType, t, {
+	constructor(e, t, r = {}) {
+		this.attachments = e, this.theme = t, this.options = r, this.images = e.map((e) => new n(e.data, e.mimeType, t, {
 			maxWidthCells: 60,
 			maxHeightCells: 16,
 			filename: e.placeholder
@@ -857,21 +822,21 @@ var Q = class {
 		}
 		return t;
 	}
-	renderCollapsible(e) {
-		let t = new o();
-		t.addChild(new c(1));
-		let n = new a(1, 1, this.theme.background);
-		t.addChild(n);
-		let r = this.theme.title ?? this.theme.fallbackColor, i = this.theme.muted ?? this.theme.fallbackColor, s = this.attachments.length === 1 ? `Attached ${this.attachments[0].placeholder}` : `Attached ${this.attachments.length} images`, u = this.options.expanded ? " (ctrl+o to collapse)" : " (ctrl+o to expand)";
-		n.addChild(new l(`${r(s)}${i(u)}`, 0, 0));
-		for (let t of this.attachments) n.addChild(new l(Z(t, e, i), 0, 0));
-		let d = t.render(e);
+	renderCollapsible(n) {
+		let a = new t();
+		a.addChild(new r(1));
+		let o = new e(1, 1, this.theme.background);
+		a.addChild(o);
+		let s = this.theme.title ?? this.theme.fallbackColor, c = this.theme.muted ?? this.theme.fallbackColor, l = this.attachments.length === 1 ? `Attached ${this.attachments[0].placeholder}` : `Attached ${this.attachments.length} images`, u = this.options.expanded ? " (ctrl+o to collapse)" : " (ctrl+o to expand)";
+		o.addChild(new i(`${s(l)}${c(u)}`, 0, 0));
+		for (let e of this.attachments) o.addChild(new i(Z(e, n, c), 0, 0));
+		let d = a.render(n);
 		if (!this.options.expanded) return d;
-		let f = Math.max(1, e);
+		let f = Math.max(1, n);
 		for (let e = 0; e < this.attachments.length; e++) d.push(...this.images[e].render(f));
 		return d;
 	}
-}, $ = class {
+}, ot = class {
 	nextId = 1;
 	attachments = /* @__PURE__ */ new Map();
 	clear() {
@@ -899,9 +864,8 @@ var Q = class {
 		})).filter((e) => e.index >= 0).sort((e, t) => e.index - t.index).map((e) => e.attachment);
 	}
 };
-//#endregion
-//#region src/terminal-input/index.ts
-function ye(e) {
+// src/terminal-input/index.ts
+function st(e) {
 	let t, n = (t) => L(t, {
 		cwd: e.cwd,
 		store: e.store,
@@ -914,96 +878,85 @@ function ye(e) {
 			let e = r.indexOf(K);
 			if (e === -1) return;
 			if (i = r.slice(0, e), t = r.slice(e + K.length), !t.includes("\x1B[201~")) return i ? { data: i } : { consume: !0 };
-		} else if (t += r, !t.includes("\x1B[201~")) return { consume: !0 };
+		} else if (!(t += r).includes("\x1B[201~")) return { consume: !0 };
 		let o = t.indexOf(q), s = t.slice(0, o), c = t.slice(o + q.length);
 		t = void 0;
 		let l = n(s);
 		return l.replaced === 0 ? a ? { data: `${K}${s}${q}${c}` } : void 0 : (e.onAccept?.(l.accepted), { data: `${i}${l.text}${c}` });
 	};
 }
-//#endregion
-//#region src/index.ts
-function be(e = {}) {
-	return (t) => xe(t, e);
+// src/index.ts
+var Q = "image-paste-preview";
+function ct(e = {}) {
+	return (t) => $(t, e);
 }
-function xe(e, t = {}) {
-	let n = N(t), r = new $(), i = [], a, o;
-	e.registerMessageRenderer("image-paste-preview", (e, t, i) => {
-		let a = e.details?.placeholders ?? [], o = r.list().filter((e) => a.includes(e.placeholder));
-		if (o.length !== 0) return new Q(o, {
-			fallbackColor: (e) => i.fg("muted", e),
-			background: (e) => i.bg("toolSuccessBg", e),
-			title: (e) => i.fg("toolTitle", i.bold(e)),
-			muted: (e) => i.fg("muted", e)
+function $(e, t = {}) {
+	let n = N(t), r = new ot(), a = [], o, s;
+	function c(e) {
+		return e.map((e) => r.get(e)).filter((e) => e !== void 0);
+	}
+	function l(e, t, r) {
+		if (e.length !== 0) return new at(e, {
+			fallbackColor: (e) => r.fg("muted", e),
+			background: (e) => r.bg("toolSuccessBg", e),
+			title: (e) => r.fg("toolTitle", r.bold(e)),
+			muted: (e) => r.fg("muted", e)
 		}, {
 			expanded: t.expanded,
 			style: n.submittedPreviewStyle
 		});
-	}), e.on("session_start", (e, t) => {
-		if (r.clear(), i = [], t.hasUI) {
-			if (o?.(), o = void 0, a?.clearCursorPreview(), a = void 0, t.ui.setWidget("image-paste-cursor-preview", void 0, { placement: "aboveEditor" }), !n.customEditor.enabled) {
-				o = t.ui.onTerminalInput(ye({
-					cwd: t.cwd,
-					store: r,
-					notify: (e) => t.ui.notify(e, "warning")
-				}));
-				return;
-			}
-			t.ui.setEditorComponent((e, i, o) => (a = new Y(e, i, o, {
-				cwd: t.cwd,
-				store: r,
-				notify: (e) => t.ui.notify(e, "warning"),
-				deletePlaceholderAsBlock: n.customEditor.deletePlaceholderAsBlock,
-				limits: n.limits,
-				pasteClipboardImage: () => {
-					let e = A();
-					if (!e.ok) {
-						e.reason !== "empty" && e.reason !== "unsupported-platform" && t.ui.notify("image-paste: clipboard image could not be attached", "warning");
-						return;
-					}
-					return r.add({
-						...e.image,
-						optimized: !1
-					});
-				},
-				setCursorPreview: (e) => {
-					n.customEditor.showImagePreview && t.ui.setWidget("image-paste-cursor-preview", e ? (t, n) => new X(e, {
-						title: (e) => n.fg("accent", e),
-						muted: (e) => n.fg("muted", e),
-						accent: (e) => n.fg("accent", e)
-					}) : void 0, { placement: "aboveEditor" });
-				}
-			}), a));
-		}
-	}), e.on("session_shutdown", (e, t) => {
-		i = [], t.hasUI && (o?.(), o = void 0, a?.clearCursorPreview(), a = void 0, t.ui.setWidget("image-paste-cursor-preview", void 0, { placement: "aboveEditor" }), t.ui.setEditorComponent(void 0)), r.clear();
-	});
-	function s(e) {
-		let t = e.map((e) => e.placeholder);
-		return {
-			customType: "image-paste-preview",
-			content: `(attachment preview: ${t.join(", ")})`,
-			display: !0,
-			details: { placeholders: t }
-		};
 	}
-	e.on("input", async (t, o) => {
-		if (t.source === "extension") return { action: "continue" };
-		o.hasUI && a?.clearCursorPreview();
-		let c = r.matchingPlaceholders(t.text);
-		if (c.length === 0) return { action: "continue" };
-		o.isIdle() ? i = c : e.sendMessage(s(c), { deliverAs: "followUp" }), await Promise.all(c.map((e) => e.optimizationComplete).filter((e) => e !== void 0));
-		let l = R(r, t.text, t.images);
+	e.registerMessageRenderer(Q, (e, t, n) => l(c(e.details?.placeholders ?? []), t, n)), e.registerEntryRenderer?.(Q, (e, t, n) => {
+		let r = e.data?.placeholders ?? [], a = l(c(r), t, n);
+		if (a !== void 0) return a;
+		if (r.length !== 0) return new i(n.fg("muted", r.join(", ")), 0, 0);
+	}), e.on("session_start", (e, t) => {
+		r.clear(), a = [], t.hasUI && (s?.(), s = void 0, o?.clearCursorPreview(), o = void 0, t.ui.setWidget("image-paste-cursor-preview", void 0, { placement: "aboveEditor" }), n.customEditor.enabled ? t.ui.setEditorComponent((e, i, a) => o = new Y(e, i, a, {
+			cwd: t.cwd,
+			store: r,
+			notify: (e) => t.ui.notify(e, "warning"),
+			deletePlaceholderAsBlock: n.customEditor.deletePlaceholderAsBlock,
+			limits: n.limits,
+			pasteClipboardImage: () => {
+				let e = A();
+				if (!e.ok) e.reason !== "empty" && e.reason !== "unsupported-platform" && t.ui.notify("image-paste: clipboard image could not be attached", "warning");
+				else return r.add({
+					...e.image,
+					optimized: !1
+				});
+			},
+			setCursorPreview: (e) => {
+				n.customEditor.showImagePreview && t.ui.setWidget("image-paste-cursor-preview", e ? (t, n) => new X(e, {
+					title: (e) => n.fg("accent", e),
+					muted: (e) => n.fg("muted", e),
+					accent: (e) => n.fg("accent", e)
+				}) : void 0, { placement: "aboveEditor" });
+			}
+		})) : s = t.ui.onTerminalInput(st({
+			cwd: t.cwd,
+			store: r,
+			notify: (e) => t.ui.notify(e, "warning")
+		})));
+	}), e.on("session_shutdown", (e, t) => {
+		a = [], t.hasUI && (s?.(), s = void 0, o?.clearCursorPreview(), o = void 0, t.ui.setWidget("image-paste-cursor-preview", void 0, { placement: "aboveEditor" }), t.ui.setEditorComponent(void 0)), r.clear();
+	});
+	function u(t) {
+		e.appendEntry(Q, { placeholders: t.map((e) => e.placeholder) });
+	}
+	e.on("input", async (e, t) => {
+		if (e.source === "extension") return { action: "continue" };
+		t.hasUI && o?.clearCursorPreview();
+		let i = r.matchingPlaceholders(e.text);
+		if (i.length === 0) return { action: "continue" };
+		t.isIdle() ? a = i : u(i), await Promise.all(i.map((e) => e.optimizationComplete).filter((e) => e !== void 0));
+		let s = rt(r, e.text, e.images);
 		return {
 			action: "transform",
-			text: n.includeImagePathsInPrompt ? _e(t.text, c) : t.text,
-			images: l
+			text: n.includeImagePathsInPrompt ? R(e.text, i) : e.text,
+			images: s
 		};
 	}), e.on("before_agent_start", () => {
-		if (i.length === 0) return;
-		let e = s(i);
-		return i = [], { message: e };
+		a.length !== 0 && (u(a), a = []);
 	});
 }
-//#endregion
-export { me as ANTHROPIC_MAX_DIMENSION, $ as AttachmentStore, X as CursorImagePreviewWidget, M as DEFAULT_IMAGE_PASTE_CONFIG, j as DEFAULT_LIMITS, re as EXTENSION_NAME, Y as ImagePasteEditor, Q as ImagePreviewMessage, y as MAX_IMAGE_BYTES, q as PASTE_END, V as PASTE_MARKER_REGEX, K as PASTE_START, B as PLACEHOLDER_REGEX, J as PasteBuffer, _e as appendImagePathContext, U as atomicSpansForText, H as baseSegmenter, be as createImagePaste, ye as createImagePasteTerminalInputHandler, xe as default, z as describeReject, b as detectImageMimeType, G as findPlaceholderAtCursor, Z as formatAttachmentLine, I as formatBytes, R as imagesForText, F as optimizeImageBytes, A as readClipboardImage, L as replaceImagePathsInText, N as resolveImagePasteConfig, W as segmentTextWithAtomicImages };
+export { et as ANTHROPIC_MAX_DIMENSION, ot as AttachmentStore, X as CursorImagePreviewWidget, M as DEFAULT_IMAGE_PASTE_CONFIG, j as DEFAULT_LIMITS, re as EXTENSION_NAME, Y as ImagePasteEditor, at as ImagePreviewMessage, y as MAX_IMAGE_BYTES, q as PASTE_END, V as PASTE_MARKER_REGEX, K as PASTE_START, B as PLACEHOLDER_REGEX, J as PasteBuffer, R as appendImagePathContext, U as atomicSpansForText, H as baseSegmenter, ct as createImagePaste, st as createImagePasteTerminalInputHandler, $ as default, z as describeReject, b as detectImageMimeType, G as findPlaceholderAtCursor, Z as formatAttachmentLine, I as formatBytes, rt as imagesForText, F as optimizeImageBytes, A as readClipboardImage, L as replaceImagePathsInText, N as resolveImagePasteConfig, W as segmentTextWithAtomicImages };
