@@ -12,7 +12,24 @@ import { noisePng } from "./noise-png.ts";
 const SMALL_PICTURE_BASE64 =
   "iVBORw0KGgpwaS1pbWFnZS1wYXN0ZSBiYXNlbGluZSBmaXh0dXJlIHBheWxvYWQ=";
 
-describe("submit behaviour pinned from version 1.0.0", () => {
+// The entry renderer pi calls for a custom entry, as the fake pi captures
+// it: the entry, its render options and pi's theme in, a component (with a
+// render(width) method) or undefined out.
+type EntryRendererUnderTest = (
+  entry: { type: "custom"; customType: string; data?: unknown },
+  options: { expanded: boolean },
+  theme: unknown,
+) => { render(width: number): string[] } | undefined;
+
+// A theme that returns its text unchanged, so rendered lines can be checked
+// against the literal words the preview draws.
+const identityTheme = {
+  fg: (_color: string, text: string) => text,
+  bg: (_color: string, text: string) => text,
+  bold: (text: string) => text,
+};
+
+describe("submit behaviour", () => {
   let dir: string;
   let pi: FakePi;
 
@@ -54,21 +71,99 @@ describe("submit behaviour pinned from version 1.0.0", () => {
     });
   });
 
-  it("an idle submit's submitted preview is returned before the agent starts, as in version 1.0.0", async () => {
+  // Paste the small picture and submit it while idle, through the agent
+  // starting for the submitted message. Returns the picture's path.
+  async function submitIdlePicture(fixture: FakePi): Promise<string> {
+    const imagePath = writeSmallPicture();
+    fixture.paste(imagePath);
+    await fixture.input("Please describe [#image 1]");
+    await fixture.beforeAgentStart("Please describe [#image 1]");
+    return imagePath;
+  }
+
+  // Draw the preview entry the fixture captured, through the entry renderer
+  // the extension registered, the way pi draws it in the transcript.
+  function renderCapturedPreviewEntry(fixture: FakePi, expanded: boolean): string[] {
+    const renderer = fixture.entryRenderers.get("image-paste-preview") as
+      | EntryRendererUnderTest
+      | undefined;
+    if (!renderer) {
+      throw new Error("fake pi: no entry renderer registered for \"image-paste-preview\"");
+    }
+    const appended = fixture.appendedEntries[0];
+    if (!appended) {
+      throw new Error("fake pi: no preview entry was appended to render");
+    }
+    const component = renderer(
+      { type: "custom", customType: appended.customType, data: appended.data },
+      { expanded },
+      identityTheme,
+    );
+    if (!component) {
+      throw new Error("the registered entry renderer returned no component");
+    }
+    // A wide pane, so the attached line's long temporary path is drawn
+    // whole instead of truncated to the pane width.
+    return component.render(200);
+  }
+
+  it("an idle submit appends a transcript-only preview entry carrying the submitted placeholders when the agent starts, and sends no preview message", async () => {
     const imagePath = writeSmallPicture();
     pi.paste(imagePath);
     await pi.input("Please describe [#image 1]");
 
+    // The entry is written as the agent starts for the submitted message,
+    // where version 1.0.0 returned the preview message instead.
+    expect(pi.appendedEntries).toEqual([]);
+
     const result = await pi.beforeAgentStart("Please describe [#image 1]");
 
-    expect(result).toEqual({
-      message: {
-        customType: "image-paste-preview",
-        content: "(attachment preview: [#image 1])",
-        display: true,
-        details: { placeholders: ["[#image 1]"] },
-      },
+    expect(result).toBeUndefined();
+    expect(pi.appendedEntries).toEqual([
+      { customType: "image-paste-preview", data: { placeholders: ["[#image 1]"] } },
+    ]);
+    expect(pi.sentMessages).toEqual([]);
+  });
+
+  it("the registered entry renderer draws the attached line and the image in raw style", async () => {
+    const imagePath = await submitIdlePicture(pi);
+
+    const lines = renderCapturedPreviewEntry(pi, false);
+    const drawn = lines.join("\n");
+
+    expect(drawn).toContain(`Attached [#image 1] ${imagePath}`);
+    // Pi's image component draws this placeholder line for the picture when
+    // the pane has no inline image protocol to draw the pixels with.
+    expect(drawn).toContain("[Image: [#image 1]");
+  });
+
+  it("the registered entry renderer draws the attached line and the image in collapsible style", async () => {
+    const collapsiblePi = createFakePi({
+      cwd: dir,
+      config: { submittedPreviewStyle: "collapsible" },
     });
+    await collapsiblePi.startSession();
+    const imagePath = await submitIdlePicture(collapsiblePi);
+
+    const lines = renderCapturedPreviewEntry(collapsiblePi, true);
+    const drawn = lines.join("\n");
+
+    expect(drawn).toContain("Attached [#image 1] (ctrl+o to collapse)");
+    expect(drawn).toContain(`Attached [#image 1] ${imagePath}`);
+    expect(drawn).toContain("[Image: [#image 1]");
+  });
+
+  it("the registered entry renderer renders the placeholder text alone when the attachments have left the store", async () => {
+    await submitIdlePicture(pi);
+
+    // A new session start empties the attachment store, as a reload or
+    // shutdown leaves an old entry's attachments gone.
+    await pi.startSession();
+
+    const lines = renderCapturedPreviewEntry(pi, false);
+    // Pi's text component pads its lines to the pane width; trimmed, the
+    // placeholder text is all that is drawn.
+    expect(lines.map((line) => line.trim())).toEqual(["[#image 1]"]);
   });
 
   it("a submit awaits shrinking that is still running and attaches the shrunken picture", async () => {

@@ -1,4 +1,5 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
+import { Text, type Component } from "@earendil-works/pi-tui";
 import { readClipboardImage } from "./clipboard/index.ts";
 import { type ImagePasteConfig, resolveImagePasteConfig } from "./config.ts";
 import { ImagePasteEditor } from "./editor/index.ts";
@@ -25,6 +26,26 @@ export * from "./editor/paste.ts";
 export * from "./editor/segmentation.ts";
 export * from "./editor/placeholder.ts";
 
+// One custom type names the submitted preview wherever pi draws it: the
+// preview message on the busy path and the transcript-only preview entry
+// on the idle path.
+const SUBMITTED_PREVIEW_CUSTOM_TYPE = "image-paste-preview";
+
+// Pi's entry renderer registration for custom entries, which render in the
+// chat transcript without entering the context the model reads. The pi
+// types this fork builds against (0.74) do not name it yet, so the
+// registration is taken through this local structural type and called only
+// where pi provides it; a pi without entry renderers still loads the
+// extension and simply draws no transcript-only preview.
+type EntryRendererRegistration = (
+  customType: string,
+  renderer: (
+    entry: { data?: ImagePastePreviewDetails },
+    options: { expanded: boolean },
+    theme: Theme,
+  ) => Component | undefined,
+) => void;
+
 export function createImagePaste(config: ImagePasteConfig = {}): (pi: ExtensionAPI) => void {
   return (pi) => imagePaste(pi, config);
 }
@@ -36,24 +57,66 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
   let activeEditor: ImagePasteEditor | undefined;
   let unsubscribeTerminalInput: (() => void) | undefined;
 
+  function attachmentsForPlaceholders(placeholders: string[]): ImageAttachment[] {
+    return placeholders
+      .map((placeholder) => store.get(placeholder))
+      .filter((attachment): attachment is ImageAttachment => attachment !== undefined);
+  }
+
+  function placeholdersOf(attachments: ImageAttachment[]): string[] {
+    return attachments.map((attachment) => attachment.placeholder);
+  }
+
+  // Draw the submitted preview for the attachments still in the store, in
+  // the configured style, or draw nothing when none are left. Both the
+  // preview message renderer and the transcript-only entry renderer draw
+  // through here; the entry renderer alone falls back to the placeholder
+  // text when the attachments have left the store.
+  function submittedPreviewComponent(
+    attachments: ImageAttachment[],
+    options: { expanded: boolean },
+    theme: Theme,
+  ): Component | undefined {
+    if (attachments.length === 0) return undefined;
+    return new ImagePreviewMessage(
+      attachments,
+      {
+        fallbackColor: (text: string) => theme.fg("muted", text),
+        background: (text: string) => theme.bg("toolSuccessBg", text),
+        title: (text: string) => theme.fg("toolTitle", theme.bold(text)),
+        muted: (text: string) => theme.fg("muted", text),
+      },
+      { expanded: options.expanded, style: resolvedConfig.submittedPreviewStyle },
+    );
+  }
+
   pi.registerMessageRenderer<ImagePastePreviewDetails>(
-    "image-paste-preview",
-    (message, options, theme) => {
-      const placeholders = message.details?.placeholders ?? [];
-      const attachments = store
-        .list()
-        .filter((attachment) => placeholders.includes(attachment.placeholder));
-      if (attachments.length === 0) return undefined;
-      return new ImagePreviewMessage(
-        attachments,
-        {
-          fallbackColor: (text) => theme.fg("muted", text),
-          background: (text) => theme.bg("toolSuccessBg", text),
-          title: (text) => theme.fg("toolTitle", theme.bold(text)),
-          muted: (text) => theme.fg("muted", text),
-        },
-        { expanded: options.expanded, style: resolvedConfig.submittedPreviewStyle },
+    SUBMITTED_PREVIEW_CUSTOM_TYPE,
+    (message, options, theme) =>
+      submittedPreviewComponent(
+        attachmentsForPlaceholders(message.details?.placeholders ?? []),
+        options,
+        theme,
+      ),
+  );
+
+  const piWithEntryRenderer = pi as ExtensionAPI & {
+    registerEntryRenderer?: EntryRendererRegistration;
+  };
+  piWithEntryRenderer.registerEntryRenderer?.(
+    SUBMITTED_PREVIEW_CUSTOM_TYPE,
+    (entry, options, theme) => {
+      const placeholders = entry.data?.placeholders ?? [];
+      const preview = submittedPreviewComponent(
+        attachmentsForPlaceholders(placeholders),
+        options,
+        theme,
       );
+      if (preview !== undefined) return preview;
+      if (placeholders.length === 0) return undefined;
+      // The attachments have left the store (a reload or shutdown cleared
+      // it): draw the placeholder text alone, where the picture was.
+      return new Text(theme.fg("muted", placeholders.join(", ")), 0, 0);
     },
   );
 
@@ -130,9 +193,9 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
   });
 
   function previewMessage(attachments: ImageAttachment[]) {
-    const placeholders = attachments.map((attachment) => attachment.placeholder);
+    const placeholders = placeholdersOf(attachments);
     return {
-      customType: "image-paste-preview",
+      customType: SUBMITTED_PREVIEW_CUSTOM_TYPE,
       content: `(attachment preview: ${placeholders.join(", ")})`,
       display: true,
       details: { placeholders },
@@ -176,8 +239,13 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
 
   pi.on("before_agent_start", () => {
     if (pendingPreview.length === 0) return;
-    const message = previewMessage(pendingPreview);
+    // The idle preview is written as a transcript-only entry as the agent
+    // starts for the submitted message, where version 1.0.0 returned it as
+    // a custom message. A custom entry renders in the pane and never enters
+    // the context the model reads; a custom message would reach the model
+    // as a preview stub with no picture attached.
+    const placeholders = placeholdersOf(pendingPreview);
     pendingPreview = [];
-    return { message };
+    pi.appendEntry<ImagePastePreviewDetails>(SUBMITTED_PREVIEW_CUSTOM_TYPE, { placeholders });
   });
 }
