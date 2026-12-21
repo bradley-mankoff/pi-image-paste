@@ -27,8 +27,9 @@ export * from "./editor/segmentation.ts";
 export * from "./editor/placeholder.ts";
 
 // One custom type names the submitted preview wherever pi draws it: the
-// preview message on the busy path and the transcript-only preview entry
-// on the idle path.
+// transcript-only preview entry on both the idle and busy paths, and the
+// preview messages version 1.0.0 wrote into existing sessions, which the
+// message renderer below still draws when such a session is reloaded.
 const SUBMITTED_PREVIEW_CUSTOM_TYPE = "image-paste-preview";
 
 // Pi's entry renderer registration for custom entries, which render in the
@@ -192,14 +193,14 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
     store.clear();
   });
 
-  function previewMessage(attachments: ImageAttachment[]) {
-    const placeholders = placeholdersOf(attachments);
-    return {
-      customType: SUBMITTED_PREVIEW_CUSTOM_TYPE,
-      content: `(attachment preview: ${placeholders.join(", ")})`,
-      display: true,
-      details: { placeholders },
-    };
+  // Write the submitted preview as a transcript-only entry carrying the
+  // placeholders. A custom entry renders in the pane and never enters the
+  // context the model reads; a custom message would reach the model as a
+  // preview stub with no picture attached.
+  function appendTranscriptOnlyPreviewEntry(attachments: ImageAttachment[]) {
+    pi.appendEntry<ImagePastePreviewDetails>(SUBMITTED_PREVIEW_CUSTOM_TYPE, {
+      placeholders: placeholdersOf(attachments),
+    });
   }
 
   pi.on("input", async (event, ctx) => {
@@ -214,9 +215,13 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
     if (ctx.isIdle()) {
       pendingPreview = attachments;
     } else {
-      // Queued steer/follow-up messages do not fire before_agent_start when they are
-      // later delivered by the running agent, so enqueue the preview alongside them now.
-      pi.sendMessage(previewMessage(attachments), { deliverAs: "followUp" });
+      // Queued steer/follow-up messages do not fire before_agent_start when
+      // they are later delivered by the running agent, so write the
+      // transcript-only preview entry now, alongside the queued message,
+      // instead of queueing a preview message for a follow-up turn of its
+      // own. The transformed input below still carries the picture pixels
+      // to the model once, with the prompt text.
+      appendTranscriptOnlyPreviewEntry(attachments);
     }
 
     // Await any pending background optimizations from ingest
@@ -239,13 +244,10 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
 
   pi.on("before_agent_start", () => {
     if (pendingPreview.length === 0) return;
-    // The idle preview is written as a transcript-only entry as the agent
-    // starts for the submitted message, where version 1.0.0 returned it as
-    // a custom message. A custom entry renders in the pane and never enters
-    // the context the model reads; a custom message would reach the model
-    // as a preview stub with no picture attached.
-    const placeholders = placeholdersOf(pendingPreview);
+    // The idle preview is written as the agent starts for the submitted
+    // message, instead of at submit time: the idle path can wait for
+    // before_agent_start, unlike a queued busy-path message.
+    appendTranscriptOnlyPreviewEntry(pendingPreview);
     pendingPreview = [];
-    pi.appendEntry<ImagePastePreviewDetails>(SUBMITTED_PREVIEW_CUSTOM_TYPE, { placeholders });
   });
 }

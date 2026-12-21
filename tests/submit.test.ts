@@ -81,6 +81,14 @@ describe("submit behaviour", () => {
     return imagePath;
   }
 
+  // Paste the small picture and submit it while the agent is busy.
+  // Returns the transformed input pi delivers for the queued message.
+  async function submitBusyPicture(fixture: FakePi, text: string) {
+    fixture.paste(writeSmallPicture());
+    fixture.setIdle(false);
+    return fixture.input(text);
+  }
+
   // Draw the preview entry the fixture captured, through the entry renderer
   // the extension registered, the way pi draws it in the transcript.
   function renderCapturedPreviewEntry(fixture: FakePi, expanded: boolean): string[] {
@@ -123,6 +131,31 @@ describe("submit behaviour", () => {
       { customType: "image-paste-preview", data: { placeholders: ["[#image 1]"] } },
     ]);
     expect(pi.sentMessages).toEqual([]);
+  });
+
+  it("a busy submit appends a transcript-only preview entry carrying the submitted placeholders and queues no follow-up preview message", async () => {
+    await submitBusyPicture(pi, "Please describe [#image 1]");
+
+    // The entry is written at submit, where version 1.0.0 queued the
+    // preview as a follow-up custom message: a queued steer or follow-up
+    // user message never fires before-agent-start when it is delivered, so
+    // there is no later point to write the entry at.
+    expect(pi.appendedEntries).toEqual([
+      { customType: "image-paste-preview", data: { placeholders: ["[#image 1]"] } },
+    ]);
+    expect(pi.sentMessages).toEqual([]);
+  });
+
+  it("a busy submit's transformed input still carries the picture pixels and the prompt text", async () => {
+    const result = await submitBusyPicture(pi, "Please describe [#image 1] in context");
+
+    // The transformed input is the queued steer or follow-up user message
+    // pi delivers with its pixels once, unchanged by the preview route.
+    expect(result).toEqual({
+      action: "transform",
+      text: "Please describe [#image 1] in context",
+      images: [{ type: "image", mimeType: "image/png", data: SMALL_PICTURE_BASE64 }],
+    });
   });
 
   it("the registered entry renderer draws the attached line and the image in raw style", async () => {

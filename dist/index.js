@@ -895,10 +895,7 @@ function $(e, t = {}) {
 	function c(e) {
 		return e.map((e) => r.get(e)).filter((e) => e !== void 0);
 	}
-	function l(e) {
-		return e.map((e) => e.placeholder);
-	}
-	function u(e, t, r) {
+	function l(e, t, r) {
 		if (e.length !== 0) return new at(e, {
 			fallbackColor: (e) => r.fg("muted", e),
 			background: (e) => r.bg("toolSuccessBg", e),
@@ -909,8 +906,8 @@ function $(e, t = {}) {
 			style: n.submittedPreviewStyle
 		});
 	}
-	e.registerMessageRenderer(Q, (e, t, n) => u(c(e.details?.placeholders ?? []), t, n)), e.registerEntryRenderer?.(Q, (e, t, n) => {
-		let r = e.data?.placeholders ?? [], a = u(c(r), t, n);
+	e.registerMessageRenderer(Q, (e, t, n) => l(c(e.details?.placeholders ?? []), t, n)), e.registerEntryRenderer?.(Q, (e, t, n) => {
+		let r = e.data?.placeholders ?? [], a = l(c(r), t, n);
 		if (a !== void 0) return a;
 		if (r.length !== 0) return new i(n.fg("muted", r.join(", ")), 0, 0);
 	}), e.on("session_start", (e, t) => {
@@ -942,30 +939,24 @@ function $(e, t = {}) {
 		})));
 	}), e.on("session_shutdown", (e, t) => {
 		a = [], t.hasUI && (s?.(), s = void 0, o?.clearCursorPreview(), o = void 0, t.ui.setWidget("image-paste-cursor-preview", void 0, { placement: "aboveEditor" }), t.ui.setEditorComponent(void 0)), r.clear();
-	}), e.on("input", async (t, i) => {
-		if (t.source === "extension") return { action: "continue" };
-		i.hasUI && o?.clearCursorPreview();
-		let s = r.matchingPlaceholders(t.text);
-		if (s.length === 0) return { action: "continue" };
-		i.isIdle() ? a = s : e.sendMessage(function(e) {
-			let t = l(e);
-			return {
-				customType: Q,
-				content: `(attachment preview: ${t.join(", ")})`,
-				display: !0,
-				details: { placeholders: t }
-			};
-		}(s), { deliverAs: "followUp" }), await Promise.all(s.map((e) => e.optimizationComplete).filter((e) => e !== void 0));
-		let c = rt(r, t.text, t.images);
+	});
+	function u(t) {
+		e.appendEntry(Q, { placeholders: t.map((e) => e.placeholder) });
+	}
+	e.on("input", async (e, t) => {
+		if (e.source === "extension") return { action: "continue" };
+		t.hasUI && o?.clearCursorPreview();
+		let i = r.matchingPlaceholders(e.text);
+		if (i.length === 0) return { action: "continue" };
+		t.isIdle() ? a = i : u(i), await Promise.all(i.map((e) => e.optimizationComplete).filter((e) => e !== void 0));
+		let s = rt(r, e.text, e.images);
 		return {
 			action: "transform",
-			text: n.includeImagePathsInPrompt ? R(t.text, s) : t.text,
-			images: c
+			text: n.includeImagePathsInPrompt ? R(e.text, i) : e.text,
+			images: s
 		};
 	}), e.on("before_agent_start", () => {
-		if (a.length === 0) return;
-		let t = l(a);
-		a = [], e.appendEntry(Q, { placeholders: t });
+		a.length !== 0 && (u(a), a = []);
 	});
 }
 export { et as ANTHROPIC_MAX_DIMENSION, ot as AttachmentStore, X as CursorImagePreviewWidget, M as DEFAULT_IMAGE_PASTE_CONFIG, j as DEFAULT_LIMITS, re as EXTENSION_NAME, Y as ImagePasteEditor, at as ImagePreviewMessage, y as MAX_IMAGE_BYTES, q as PASTE_END, V as PASTE_MARKER_REGEX, K as PASTE_START, B as PLACEHOLDER_REGEX, J as PasteBuffer, R as appendImagePathContext, U as atomicSpansForText, H as baseSegmenter, ct as createImagePaste, st as createImagePasteTerminalInputHandler, $ as default, z as describeReject, b as detectImageMimeType, G as findPlaceholderAtCursor, Z as formatAttachmentLine, I as formatBytes, rt as imagesForText, F as optimizeImageBytes, A as readClipboardImage, L as replaceImagePathsInText, N as resolveImagePasteConfig, W as segmentTextWithAtomicImages };
