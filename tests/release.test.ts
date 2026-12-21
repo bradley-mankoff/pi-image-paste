@@ -2,24 +2,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readPackageManifest } from "./manifest.ts";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 describe("the 1.0.1 release", () => {
   it("the package manifest version reads 1.0.1", () => {
-    const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-      version: string;
-    };
+    const manifest = readPackageManifest();
 
     expect(manifest.version).toBe("1.0.1");
   });
 
   it("the package manifest names this fork, not the vanished original repository, as its source", () => {
-    const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-      repository: { url: string };
-      homepage: string;
-      bugs: { url: string };
-    };
+    const manifest = readPackageManifest();
 
     // GLOSSARY.md records that the original author's repository no longer
     // exists, so source fields naming it would send a reader looking for

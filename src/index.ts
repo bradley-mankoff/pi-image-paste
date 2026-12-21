@@ -64,10 +64,6 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
       .filter((attachment): attachment is ImageAttachment => attachment !== undefined);
   }
 
-  function placeholdersOf(attachments: ImageAttachment[]): string[] {
-    return attachments.map((attachment) => attachment.placeholder);
-  }
-
   // Draw the submitted preview for the attachments still in the store, in
   // the configured style, or draw nothing when none are left. Both the
   // preview message renderer and the transcript-only entry renderer draw
@@ -199,7 +195,7 @@ export default function imagePaste(pi: ExtensionAPI, config: ImagePasteConfig = 
   // preview stub with no picture attached.
   function appendTranscriptOnlyPreviewEntry(attachments: ImageAttachment[]) {
     pi.appendEntry<ImagePastePreviewDetails>(SUBMITTED_PREVIEW_CUSTOM_TYPE, {
-      placeholders: placeholdersOf(attachments),
+      placeholders: attachments.map((attachment) => attachment.placeholder),
     });
   }
 
