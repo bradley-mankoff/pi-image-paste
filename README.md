@@ -3,7 +3,6 @@ Fork maintained by Bradley Mankoff from tuanhung303's pi-image-paste 1.0.0 on np
 # Pi Image Paste 📋
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/pi-image-paste"><img src="https://img.shields.io/npm/v/pi-image-paste" alt="npm version"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/npm/l/pi-image-paste" alt="license"></a>
 </p>
 
@@ -36,7 +35,7 @@ Terminal image workflows are awkward. Dragging a screenshot into a terminal inse
 ## Quickstart
 
 ```shell
-pi install npm:pi-image-paste
+pi install git:github.com/bradley-mankoff/pi-image-paste
 ```
 
 That's it. The extension auto-loads in pi interactive mode — paste any image path and it gets replaced with a placeholder. On submit, the image is attached alongside your text.
